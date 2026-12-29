@@ -12,34 +12,38 @@ if (DATABASE_URL) {
   pool = new Pool({ connectionString: DATABASE_URL, ssl: local ? false : { rejectUnauthorized: false }, max: 5 });
   pool.on('error', e => console.error('DB error', e.message));
 }
+// ตารางทั้งหมดอยู่ใน schema "omoflow" แยกจากตารางของแอปอื่น จึงใช้ฐานข้อมูล Neon ร่วมกับแอปอื่นได้โดยไม่ชนกัน
+const SCHEMA = (process.env.DB_SCHEMA || 'omoflow').replace(/[^a-z0-9_]/gi, '') || 'omoflow';
+const T = n => `"${SCHEMA}".${n}`;
 const q = (sql, args) => pool.query(sql, args);
 
 async function init() {
   if (!pool) { fs.mkdirSync(DATA_DIR, { recursive: true }); return 'file:' + DATA_DIR; }
   await q(`
-    create table if not exists bookings (
+    create schema if not exists "${SCHEMA}";
+    create table if not exists ${T('bookings')} (
       id text primary key,
       created_at timestamptz not null,
       status text not null,
       device_id text,
       data jsonb not null
     );
-    create index if not exists bookings_created_idx on bookings (created_at desc);
-    create index if not exists bookings_device_idx on bookings (device_id);
-    create table if not exists events (
+    create index if not exists bookings_created_idx on ${T('bookings')} (created_at desc);
+    create index if not exists bookings_device_idx on ${T('bookings')} (device_id);
+    create table if not exists ${T('events')} (
       id bigserial primary key,
       ts timestamptz not null default now(),
       booking_id text,
       action text not null,
       data jsonb not null default '{}'
     );
-    create index if not exists events_ts_idx on events (ts desc);
-    create table if not exists settings (
+    create index if not exists events_ts_idx on ${T('events')} (ts desc);
+    create table if not exists ${T('settings')} (
       key text primary key,
       value jsonb not null,
       updated_at timestamptz not null default now()
     );
-    create table if not exists fuel_prices (
+    create table if not exists ${T('fuel_prices')} (
       id bigserial primary key,
       checked_at timestamptz not null default now(),
       fuel text not null,
@@ -47,7 +51,7 @@ async function init() {
       price_tomorrow numeric(8,2),
       note text
     );`);
-  return 'neon/postgres';
+  return `neon/postgres (schema ${SCHEMA})`;
 }
 
 // ---------- file helpers ----------
@@ -70,12 +74,12 @@ async function listBookings({ from, to, deviceId, limit } = {}) {
   if (deviceId) { args.push(deviceId); where.push(`device_id = $${args.length}`); }
   if (from) { args.push(from); where.push(`(created_at at time zone 'Asia/Bangkok')::date >= $${args.length}::date`); }
   if (to) { args.push(to); where.push(`(created_at at time zone 'Asia/Bangkok')::date <= $${args.length}::date`); }
-  const r = await q(`select data from bookings ${where.length ? 'where ' + where.join(' and ') : ''} order by created_at desc ${limit ? 'limit ' + Number(limit) : ''}`, args);
+  const r = await q(`select data from ${T('bookings')} ${where.length ? 'where ' + where.join(' and ') : ''} order by created_at desc ${limit ? 'limit ' + Number(limit) : ''}`, args);
   return r.rows.map(x => x.data);
 }
 async function getBooking(id) {
   if (!pool) return readJson('bookings.json', []).find(b => b.id === id) || null;
-  const r = await q('select data from bookings where id = $1', [id]);
+  const r = await q(`select data from ${T('bookings')} where id = $1`, [id]);
   return r.rows[0]?.data || null;
 }
 async function saveBooking(b) {
@@ -84,7 +88,7 @@ async function saveBooking(b) {
     if (i >= 0) all[i] = b; else all.unshift(b);
     return writeJson('bookings.json', all);
   }
-  await q(`insert into bookings (id, created_at, status, device_id, data) values ($1,$2,$3,$4,$5)
+  await q(`insert into ${T('bookings')} (id, created_at, status, device_id, data) values ($1,$2,$3,$4,$5)
            on conflict (id) do update set status = excluded.status, data = excluded.data`,
     [b.id, b.createdAt, b.status, b.deviceId || null, b]);
 }
@@ -92,34 +96,34 @@ async function saveBooking(b) {
 // ---------- events (ประวัติ / log) ----------
 async function addEvent(ev) {
   if (!pool) return appendLine('history.jsonl', { ts: new Date().toISOString(), ...ev });
-  await q('insert into events (booking_id, action, data) values ($1,$2,$3)', [ev.id || null, ev.action, ev]);
+  await q(`insert into ${T('events')} (booking_id, action, data) values ($1,$2,$3)`, [ev.id || null, ev.action, ev]);
 }
 async function listEvents(limit = 5000) {
   if (!pool) return readLines('history.jsonl').slice(-limit);
-  const r = await q('select ts, data from events order by id desc limit $1', [limit]);
+  const r = await q(`select ts, data from ${T('events')} order by id desc limit $1`, [limit]);
   return r.rows.reverse().map(x => ({ ts: x.ts, ...x.data }));
 }
 
 // ---------- settings ----------
 async function getSetting(key, def) {
   if (!pool) { const s = readJson('settings.json', {}); return s[key] ?? def; }
-  const r = await q('select value from settings where key = $1', [key]);
+  const r = await q(`select value from ${T('settings')} where key = $1`, [key]);
   return r.rows[0] ? r.rows[0].value : def;
 }
 async function setSetting(key, value) {
   if (!pool) { const s = readJson('settings.json', {}); s[key] = value; return writeJson('settings.json', s); }
-  await q(`insert into settings (key, value, updated_at) values ($1,$2,now())
+  await q(`insert into ${T('settings')} (key, value, updated_at) values ($1,$2,now())
            on conflict (key) do update set value = excluded.value, updated_at = now()`, [key, JSON.stringify(value)]);
 }
 
 // ---------- ราคาน้ำมัน ----------
 async function addFuelPrice(rec) {
   if (!pool) return appendLine('fuel.jsonl', { checked_at: new Date().toISOString(), ...rec });
-  await q('insert into fuel_prices (fuel, price, price_tomorrow, note) values ($1,$2,$3,$4)', [rec.fuel, rec.price, rec.price_tomorrow ?? null, rec.note || null]);
+  await q(`insert into ${T('fuel_prices')} (fuel, price, price_tomorrow, note) values ($1,$2,$3,$4)`, [rec.fuel, rec.price, rec.price_tomorrow ?? null, rec.note || null]);
 }
 async function listFuelPrices(limit = 30) {
   if (!pool) return readLines('fuel.jsonl').slice(-limit).reverse();
-  const r = await q('select checked_at, fuel, price::float as price, price_tomorrow::float as price_tomorrow, note from fuel_prices order by id desc limit $1', [limit]);
+  const r = await q(`select checked_at, fuel, price::float as price, price_tomorrow::float as price_tomorrow, note from ${T('fuel_prices')} order by id desc limit $1`, [limit]);
   return r.rows;
 }
 
