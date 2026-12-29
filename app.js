@@ -8,7 +8,7 @@ const store = {
 const deviceId = store.get('deviceId') || (() => { const id = crypto.randomUUID(); store.set('deviceId', id); return id; })();
 const ICON = { pickup: '🛻', pickup_box: '🚐', truck4: '🚚', truck6: '🚛', truck10: '🚛', cold: '❄️' };
 
-let CFG, vehicle = 'pickup', points = { pickup: null }, dropCount = 0, map, markers = {}, distanceManual = false;
+let CFG, vehicle = 'pickup', points = { pickup: null }, dropCount = 0, map, markers = {}, routeLine, distanceManual = false, routeSeq = 0;
 
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2600); }
 const baht = n => n.toLocaleString('th-TH') + ' ฿';
@@ -18,7 +18,6 @@ $$('.bottom button').forEach(b => b.onclick = () => {
   $$('.bottom button').forEach(x => x.classList.toggle('on', x === b));
   $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
   if (b.dataset.tab === 'list') loadList();
-  if (b.dataset.tab === 'book' && map) setTimeout(() => map.invalidateSize(), 50);
   scrollTo(0, 0);
 });
 
@@ -27,7 +26,7 @@ $$('.bottom button').forEach(b => b.onclick = () => {
   CFG = await fetch('/api/config').then(r => r.json());
   const vEl = $('#vehicles');
   for (const [k, v] of Object.entries(CFG.vehicles)) {
-    const b = document.createElement('button');
+    const b = document.createElement('button'); b.type = 'button';
     b.className = 'veh' + (k === vehicle ? ' on' : ''); b.dataset.v = k;
     b.innerHTML = `<div class="ic">${ICON[k] || '🚚'}</div><b>${v.name}</b><small>เริ่ม ${baht(v.base)} · ${v.perKm} ฿/กม.</small>`;
     b.onclick = () => { vehicle = k; $$('.veh').forEach(x => x.classList.toggle('on', x === b)); updatePrices(); };
@@ -38,78 +37,144 @@ $$('.bottom button').forEach(b => b.onclick = () => {
   $('#lineId').value = store.get('lineId', '');
   lineState();
   const c = store.get('contact', {}); $('#cName').value = c.name || ''; $('#cPhone').value = c.phone || '';
+  attachAutocomplete('pickup');
   addDrop();
   initMap();
   updatePrices();
 })();
 
-// ---------- addresses ----------
+// ---------- addresses + Longdo search suggestions ----------
 function addDrop() {
   const i = ++dropCount, key = 'drop' + i;
   const d = document.createElement('div'); d.className = 'drop'; d.dataset.key = key;
-  d.innerHTML = `<label class="lbl">🏁 จุดส่งของ ${$$('.drop').length + 1}</label>
-    <div class="addr"><input placeholder="ที่อยู่ / ชื่อสถานที่" autocomplete="off">
-    <button class="btn ghost small" data-geo="${key}">ค้นหา</button>
-    ${i > 1 ? '<button class="btn danger small" data-rm>ลบ</button>' : ''}</div>`;
+  d.innerHTML = `<label class="lbl" for="in-${key}">🏁 จุดส่งของ ${$$('.drop').length + 1}</label>
+    <div class="addr"><div class="ac"><input id="in-${key}" placeholder="พิมพ์ชื่อสถานที่ / ที่อยู่" autocomplete="off"><div class="sug" hidden></div></div>
+    <button class="btn ghost small" type="button" data-geo="${key}">ค้นหา</button>
+    ${i > 1 ? '<button class="btn danger small" type="button" data-rm>ลบ</button>' : ''}</div>`;
   $('#drops').append(d);
   d.querySelector('[data-rm]')?.addEventListener('click', () => {
-    d.remove(); delete points[key]; if (markers[key]) { map.removeLayer(markers[key]); delete markers[key]; }
-    $$('.drop .lbl').forEach((l, n) => l.textContent = `🏁 จุดส่งของ ${n + 1}`); recalc();
+    d.remove(); delete points[key]; removeMarker(key);
+    $$('.drop .lbl').forEach((l, n) => l.textContent = `🏁 จุดส่งของ ${n + 1}`); relabelMarkers(); recalc();
   });
-  points[key] = null; updatePrices();
+  points[key] = null; attachAutocomplete(key); updatePrices();
 }
 $('#addDrop').onclick = addDrop;
 const inputFor = key => key === 'pickup' ? $('#pickup') : $(`.drop[data-key="${key}"] input`);
 
+function attachAutocomplete(key) {
+  const inp = inputFor(key), box = inp.parentElement.querySelector('.sug');
+  let t, items = [], idx = -1;
+  const close = () => { box.hidden = true; idx = -1; };
+  const render = () => {
+    box.innerHTML = items.map((s, i) => `<button type="button" class="${i === idx ? 'on' : ''}" data-i="${i}">📍 ${esc(s.text)}</button>`).join('');
+    box.hidden = !items.length;
+  };
+  inp.addEventListener('input', () => {
+    points[key] = null; removeMarker(key); recalc();
+    clearTimeout(t); if (!CFG?.routing) return;
+    const q = inp.value.trim(); if (q.length < 2) { items = []; return close(); }
+    t = setTimeout(async () => {
+      const near = points.pickup && key !== 'pickup' ? `&lat=${points.pickup[0]}&lng=${points.pickup[1]}` : '';
+      items = await fetch(`/api/maps/autocomplete?q=${encodeURIComponent(q)}${near}`).then(r => r.ok ? r.json() : []).catch(() => []);
+      idx = -1; if (document.activeElement === inp) render();
+    }, 350);
+  });
+  inp.addEventListener('keydown', e => {
+    if (box.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); idx = (idx + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; render(); }
+    if (e.key === 'Enter' && idx >= 0) { e.preventDefault(); pick(items[idx]); }
+    if (e.key === 'Escape') close();
+  });
+  inp.addEventListener('blur', () => setTimeout(close, 200));
+  box.addEventListener('mousedown', e => { const b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); pick(items[+b.dataset.i]); } });
+  function pick(s) { close(); inp.value = s.text; setPoint(key, s.lat, s.lng); } // ผลค้นหา Longdo มีพิกัดมาแล้ว
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
 document.addEventListener('click', async e => {
   const key = e.target.dataset?.geo; if (!key) return;
   const q = inputFor(key).value.trim(); if (!q) return toast('กรอกที่อยู่ก่อนกดค้นหา');
+  if (!CFG.routing) return toast('ระบบแผนที่ยังไม่เปิดใช้ กรุณากรอกระยะทางเอง');
   e.target.disabled = true;
   try {
-    const r = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=th&accept-language=th&q=${encodeURIComponent(q)}`).then(r => r.json());
-    if (!r[0]) toast('ไม่พบสถานที่ ลองพิมพ์ให้ละเอียดขึ้น หรือแตะบนแผนที่');
-    else setPoint(key, +r[0].lat, +r[0].lon, false);
+    const r = await fetch(`/api/maps/geocode?q=${encodeURIComponent(q)}`);
+    const p = await r.json();
+    if (!r.ok) toast('ไม่พบสถานที่ ลองพิมพ์ให้ละเอียดขึ้น หรือแตะบนแผนที่');
+    else setPoint(key, p.lat, p.lng);
   } catch { toast('ค้นหาไม่สำเร็จ กรุณากรอกระยะทางเอง'); }
   e.target.disabled = false;
 });
 
+// ---------- Longdo Map ----------
 function initMap() {
-  if (!window.L) { $('#map').hidden = true; return; }
-  map = L.map('map').setView([13.7563, 100.5018], 10);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
-  map.on('click', async ev => {
-    // แตะแผนที่ = ปักหมุดช่องแรกที่ยังว่าง (ถ้าครบแล้ว ใช้จุดส่งสุดท้าย)
-    const keys = orderedKeys(); const key = keys.find(k => !points[k]) || keys[keys.length - 1];
-    setPoint(key, ev.latlng.lat, ev.latlng.lng, true);
-  });
+  if (!CFG.mapsKey) { $('#map').hidden = true; return; }
+  const s = document.createElement('script');
+  s.src = `https://api.longdo.com/map/?key=${encodeURIComponent(CFG.mapsKey)}`;
+  s.onerror = () => { $('#map').hidden = true; toast('โหลดแผนที่ Longdo ไม่สำเร็จ'); };
+  s.onload = () => {
+    if (!window.longdo) { $('#map').hidden = true; return; }
+    map = new longdo.Map({ placeholder: $('#map'), language: 'th', zoom: 10, location: { lon: 100.5018, lat: 13.7563 } });
+    map.Event.bind('click', () => {
+      // แตะแผนที่ = ปักหมุดช่องแรกที่ยังว่าง (ถ้าครบแล้ว ใช้จุดส่งสุดท้าย)
+      const loc = map.location(longdo.LocationMode.Pointer); if (!loc) return;
+      const keys = orderedKeys(); const key = keys.find(k => !points[k]) || keys[keys.length - 1];
+      setPoint(key, loc.lat, loc.lon, true);
+    });
+    for (const k in points) if (points[k]) drawMarker(k);
+    drawRoute();
+  };
+  document.head.append(s);
 }
-async function setPoint(key, lat, lon, reverse) {
-  points[key] = [lat, lon];
-  if (map) {
-    if (markers[key]) markers[key].setLatLng([lat, lon]);
-    else markers[key] = L.marker([lat, lon], { title: key }).addTo(map).bindTooltip(key === 'pickup' ? 'รับ' : 'ส่ง', { permanent: true, direction: 'top' });
-    const ll = Object.values(points).filter(Boolean);
-    ll.length > 1 ? map.fitBounds(ll, { padding: [30, 30] }) : map.setView([lat, lon], 14);
-  }
-  if (reverse && !inputFor(key).value) {
-    try {
-      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=th&lat=${lat}&lon=${lon}`).then(r => r.json());
-      if (r.display_name) inputFor(key).value = r.display_name;
-    } catch {}
+function labelFor(key) { return key === 'pickup' ? 'รับ' : String(orderedKeys().indexOf(key)); }
+const pinHtml = (t, c) => `<div style="transform:translate(-50%,-100%);background:${c};color:#fff;font:600 12px/1 sans-serif;padding:6px 8px;border-radius:12px 12px 12px 2px;box-shadow:0 2px 6px #0004;white-space:nowrap">${t}</div>`;
+function removeMarker(key) { if (markers[key]) { map?.Overlays.remove(markers[key]); delete markers[key]; } }
+function drawMarker(key) {
+  if (!map || !points[key]) return;
+  removeMarker(key);
+  markers[key] = new longdo.Marker({ lon: points[key][1], lat: points[key][0] },
+    { title: key === 'pickup' ? 'จุดรับของ' : 'จุดส่งของ', icon: { html: pinHtml(labelFor(key), key === 'pickup' ? '#0f766e' : '#d97706'), offset: { x: 0, y: 0 } } });
+  map.Overlays.add(markers[key]);
+}
+function relabelMarkers() { for (const k of Object.keys(markers)) drawMarker(k); }
+async function setPoint(key, lat, lng, reverse) {
+  points[key] = [lat, lng];
+  drawMarker(key);
+  if (map && Object.values(points).filter(Boolean).length === 1) { map.location({ lon: lng, lat }, true); map.zoom(14, true); }
+  if (reverse && !inputFor(key).value && CFG.routing) {
+    const r = await fetch(`/api/maps/geocode?latlng=${lat},${lng}`).then(r => r.ok ? r.json() : null).catch(() => null);
+    if (r?.text) inputFor(key).value = r.text;
   }
   recalc();
 }
 function orderedKeys() { return ['pickup', ...$$('.drop').map(d => d.dataset.key)]; }
-function hav([a, b], [c, d]) {
-  const R = 6371, r = x => x * Math.PI / 180, dl = r(c - a), dn = r(d - b);
-  return 2 * R * Math.asin(Math.sqrt(Math.sin(dl / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(dn / 2) ** 2));
-}
-function recalc() {
-  if (distanceManual) return updatePrices();
-  const pts = orderedKeys().map(k => points[k]).filter(Boolean);
-  let km = 0; for (let i = 1; i < pts.length; i++) km += hav(pts[i - 1], pts[i]) * 1.3; // ×1.3 เผื่อระยะถนนจริง
-  if (pts.length > 1) $('#distance').value = km.toFixed(1);
+function filledPoints() { return orderedKeys().map(k => points[k]).filter(Boolean).map(([lat, lng]) => ({ lat, lng })); }
+let lastPath = [];
+async function recalc() {
+  const pts = filledPoints();
+  if (pts.length < 2 || !CFG?.routing) { $('#routeInfo').textContent = ''; lastPath = []; drawRoute(); return updatePrices(); }
+  const seq = ++routeSeq; $('#routeInfo').textContent = 'กำลังคำนวณเส้นทาง…';
+  try {
+    const r = await fetch('/api/maps/route', { method: 'POST', body: JSON.stringify({ points: pts }) });
+    const j = await r.json(); if (seq !== routeSeq) return;
+    if (!r.ok) throw new Error(j.error);
+    if (!distanceManual) $('#distance').value = j.km;
+    $('#routeInfo').textContent = `เส้นทางขับรถจริง ${j.km} กม. · ประมาณ ${j.minutes} นาที (Longdo Map)`;
+    lastPath = j.path || []; drawRoute();
+  } catch (e) { if (seq === routeSeq) $('#routeInfo').textContent = 'คำนวณเส้นทางไม่สำเร็จ กรุณากรอกระยะทางเอง'; }
   updatePrices();
+}
+function drawRoute() {
+  if (!map) return;
+  if (routeLine) { map.Overlays.remove(routeLine); routeLine = null; }
+  const ll = (lastPath.length > 1 ? lastPath : Object.values(points).filter(Boolean)).map(([lat, lon]) => ({ lat, lon }));
+  if (lastPath.length > 1) {
+    routeLine = new longdo.Polyline(ll, { lineWidth: 5, lineColor: 'rgba(15,118,110,0.85)' });
+    map.Overlays.add(routeLine);
+  }
+  if (ll.length > 1) {
+    const lats = ll.map(p => p.lat), lons = ll.map(p => p.lon);
+    map.bound({ minLon: Math.min(...lons), minLat: Math.min(...lats), maxLon: Math.max(...lons), maxLat: Math.max(...lats) });
+  }
 }
 $('#distance').oninput = () => { distanceManual = $('#distance').value !== ''; updatePrices(); };
 
@@ -124,11 +189,18 @@ $$('input[name=when]').forEach(r => r.onchange = () => {
 ['#exLoading', '#exHelpers', '#exPod'].forEach(s => $(s).onchange = updatePrices);
 
 // ---------- quote ----------
+function locs() { // พิกัดของจุดรับ/ส่ง (ส่งไปให้เซิร์ฟเวอร์คำนวณระยะทางจริง)
+  const keys = $$('.drop').map(d => d.dataset.key).filter(k => inputFor(k).value.trim());
+  const P = k => points[k] ? { lat: points[k][0], lng: points[k][1] } : null;
+  const dropLocs = keys.map(P);
+  return { pickupLoc: P('pickup'), dropLocs: dropLocs.every(Boolean) ? dropLocs : [] };
+}
 function formData() {
   const later = $('input[name=when]:checked').value === 'later';
   return {
     vehicle, pickup: $('#pickup').value.trim(),
     drops: $$('.drop input').map(i => i.value.trim()).filter(Boolean),
+    ...locs(),
     distanceKm: +$('#distance').value || 0,
     when: later && $('#whenAt').value ? new Date($('#whenAt').value).toISOString() : 'now',
     extras: { loading: $('#exLoading').checked, helpers: +$('#exHelpers').value, pod: $('#exPod').checked },
@@ -184,6 +256,8 @@ async function loadList() {
         <p>${ICON[b.vehicle] || ''} ${CFG.vehicles[b.vehicle].name} · ${b.distanceKm} กม. · <b>${baht(b.quote.total)}</b></p>
         <p>📍 ${esc(b.pickup)}</p>${b.drops.map(x => `<p>🏁 ${esc(x)}</p>`).join('')}
         <p class="hint">${b.when === 'now' ? 'ด่วน' : new Date(b.when).toLocaleString('th-TH')} · จองเมื่อ ${new Date(b.createdAt).toLocaleString('th-TH')}</p>
+        ${b.driver ? `<p>🧑‍✈️ คนขับ ${esc(b.driver)}${b.plate ? ' · ' + esc(b.plate) : ''}</p>` : ''}
+        ${(b.history || []).length > 1 ? `<details><summary class="hint">ประวัติสถานะ</summary><ul class="hint">${b.history.map(h => `<li>${new Date(h.at).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })} — ${CFG.status[h.status]}</li>`).join('')}</ul></details>` : ''}
         ${b.status === 'pending' ? `<button class="btn danger small" data-cancel="${b.id}">ยกเลิกการจอง</button>` : ''}
       </div>`).join('') : '<p class="hint">ยังไม่มีการจอง</p>';
   } catch { el.innerHTML = '<p class="hint">โหลดไม่สำเร็จ (ออฟไลน์?)</p>'; }
@@ -194,7 +268,6 @@ document.addEventListener('click', async e => {
   const r = await fetch(`/api/bookings/${id}/status`, { method: 'POST', body: JSON.stringify({ status: 'cancelled' }) });
   toast(r.ok ? 'ยกเลิกแล้ว' : 'ยกเลิกไม่สำเร็จ'); loadList();
 });
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---------- LINE settings ----------
 $('#saveLine').onclick = () => {

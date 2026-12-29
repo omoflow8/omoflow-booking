@@ -12,7 +12,6 @@
 <meta name="apple-mobile-web-app-title" content="Omo Flow">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -29,16 +28,17 @@
 
     <h2>2. จุดรับ-ส่งของ</h2>
     <div class="card">
-      <label class="lbl">📍 จุดรับของ</label>
-      <div class="addr"><input id="pickup" placeholder="ที่อยู่ / ชื่อสถานที่" autocomplete="off"><button class="btn ghost small" data-geo="pickup">ค้นหา</button></div>
+      <label class="lbl" for="pickup">📍 จุดรับของ</label>
+      <div class="addr"><div class="ac"><input id="pickup" placeholder="พิมพ์ชื่อสถานที่ / ที่อยู่" autocomplete="off"><div class="sug" hidden></div></div><button class="btn ghost small" type="button" data-geo="pickup">ค้นหา</button></div>
       <div id="drops"></div>
       <button id="addDrop" class="btn ghost small">＋ เพิ่มจุดส่งของ</button>
       <div id="map"></div>
+      <p id="routeInfo" class="hint"></p>
       <div class="row">
         <label class="lbl">ระยะทางรวม (กม.)</label>
         <input id="distance" type="number" min="0" step="0.1" inputmode="decimal" placeholder="คำนวณอัตโนมัติ หรือกรอกเอง">
       </div>
-      <p class="hint">กด "ค้นหา" ที่แต่ละที่อยู่เพื่อปักหมุด ระบบจะประมาณระยะทางให้ หรือแตะบนแผนที่เพื่อปักหมุดจุดล่าสุด</p>
+      <p class="hint">พิมพ์ชื่อสถานที่แล้วเลือกจากรายการ หรือแตะบนแผนที่เพื่อปักหมุด ระบบจะคำนวณระยะทางขับรถจริงจาก Longdo Map</p>
     </div>
 
     <h2>3. วัน-เวลารับของ</h2>
@@ -86,7 +86,7 @@
     <div class="card">
       <ol class="steps">
         <li>เพิ่มเพื่อน LINE Official Account ของ Omo Flow <a id="addFriend" class="btn line small" target="_blank" rel="noopener" hidden>เพิ่มเพื่อนใน LINE</a></li>
-        <li>พิมพ์ข้อความอะไรก็ได้ บอทจะตอบกลับ "รหัส LINE" ของคุณ</li>
+        <li>บอทจะส่ง "รหัส LINE" มาให้ตอนเพิ่มเพื่อน ถ้าไม่เห็น ให้พิมพ์คำว่า <b>id</b> ในแชท</li>
         <li>นำรหัสมาวางด้านล่าง แล้วกดบันทึก</li>
       </ol>
       <input id="lineId" placeholder="รหัส LINE เช่น Uxxxxxxxx..." autocomplete="off">
@@ -109,7 +109,6 @@
 </nav>
 
 <div id="toast"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

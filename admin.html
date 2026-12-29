@@ -3,49 +3,299 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Omo Flow แอดมิน</title>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600&display=swap" rel="stylesheet">
+<link rel="icon" href="/icons/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<style>
+  main{max-width:1000px}
+  .seg2{display:flex;gap:6px;flex-wrap:wrap}
+  .seg2 button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:6px 14px;font:inherit;font-size:14px;cursor:pointer}
+  .seg2 button.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .filters input{width:auto}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+  .tile small{color:var(--muted);font-size:13px}
+  .tile b{display:block;font-size:24px;font-variant-numeric:tabular-nums;margin-top:2px}
+  .tile b.ok{color:#16a34a}.tile b.bad{color:var(--danger)}
+  .tw{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:14px}
+  table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+  th{color:var(--muted);font-weight:600;font-size:13px;background:var(--bg)}
+  td.n,th.n{text-align:right}
+  tr:last-child td{border-bottom:0}
+  .bars{display:flex;align-items:flex-end;gap:4px;height:140px;padding:10px 4px 0}
+  .bar{flex:1;min-width:6px;max-width:48px;background:var(--brand);border-radius:4px 4px 0 0;position:relative}
+  .bar:hover::after{content:attr(data-t);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:12px;padding:3px 6px;border-radius:6px;white-space:nowrap;margin-bottom:4px}
+  .axis{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);padding:4px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:720px){.grid2{grid-template-columns:1fr}}
+  .tl{font-size:13px;color:var(--muted);margin:4px 0 0;padding-left:16px}
+  .edit{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .edit .full{grid-column:1/-1}
+  .listfilter{margin-bottom:10px}
+</style>
 </head>
 <body>
-<header class="top"><div class="brand"><img src="/icons/icon-192.png" alt=""><span>Omo Flow <small>แอดมิน</small></span></div></header>
+<header class="top">
+  <div class="brand"><img src="/icons/icon-192.png" alt=""><span>Omo Flow <small>แอดมิน</small></span></div>
+</header>
+<nav class="bottom">
+  <button data-tab="jobs" class="on" type="button">🚚<span>จัดการงาน</span></button>
+  <button data-tab="report" type="button">📊<span>รายงาน</span></button>
+  <button data-tab="rates" type="button">⛽<span>ราคา</span></button>
+</nav>
 <main>
-  <div class="card" id="login">
-    <input id="key" type="password" placeholder="ADMIN_KEY">
-    <button class="btn primary" id="go">เข้าสู่ระบบ</button>
+  <div class="card" id="login" style="margin-top:16px">
+    <label class="lbl" for="key">รหัสแอดมิน (ADMIN_KEY)</label>
+    <input id="key" type="password" autocomplete="current-password">
+    <button class="btn primary" id="go" type="button">เข้าสู่ระบบ</button>
+    <p class="hint" id="loginMsg"></p>
   </div>
-  <h2>รายการจองทั้งหมด <button class="btn ghost small" id="reload">รีเฟรช</button></h2>
-  <div id="list"></div>
+
+  <!-- ===== จัดการงาน ===== -->
+  <section id="tab-jobs" class="tab active" hidden>
+    <h2>รายการจอง <button class="btn ghost small" id="reload" type="button">รีเฟรช</button></h2>
+    <div class="seg2 listfilter" id="jobFilter">
+      <button data-f="active" class="on" type="button">กำลังดำเนินการ</button>
+      <button data-f="done" type="button">เสร็จแล้ว</button>
+      <button data-f="cancelled" type="button">ยกเลิก</button>
+      <button data-f="all" type="button">ทั้งหมด</button>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <!-- ===== รายงาน ===== -->
+  <section id="tab-report" class="tab" hidden>
+    <h2>รายงานการจอง</h2>
+    <div class="card">
+      <div class="seg2" id="presets">
+        <button data-p="today" type="button">วันนี้</button>
+        <button data-p="7" type="button">7 วัน</button>
+        <button data-p="month" class="on" type="button">เดือนนี้</button>
+        <button data-p="lastmonth" type="button">เดือนที่แล้ว</button>
+        <button data-p="all" type="button">ทั้งหมด</button>
+      </div>
+      <div class="filters">
+        <label class="lbl" for="from">ตั้งแต่</label><input type="date" id="from">
+        <label class="lbl" for="to">ถึง</label><input type="date" id="to">
+        <button class="btn primary small" id="run" type="button">ดูรายงาน</button>
+        <button class="btn ghost small" id="csv" type="button">⬇ ดาวน์โหลด Excel (CSV)</button>
+        <button class="btn ghost small" id="logdl" type="button">⬇ Log ทั้งหมด</button>
+      </div>
+    </div>
+
+    <h2>สรุป</h2>
+    <div class="tiles" id="tiles"></div>
+
+    <h2>จำนวนงานต่อวัน</h2>
+    <div class="card"><div class="bars" id="bars"></div><div class="axis" id="axis"></div></div>
+
+    <div class="grid2">
+      <div><h2>ตามประเภทรถ (งานที่เสร็จ)</h2><div class="tw" id="byVehicle"></div></div>
+      <div><h2>ตามคนขับ (งานที่เสร็จ)</h2><div class="tw" id="byDriver"></div></div>
+    </div>
+
+    <h2>รายวัน</h2>
+    <div class="tw" id="byDay"></div>
+  </section>
+
+  <!-- ===== ราคาและน้ำมัน ===== -->
+  <section id="tab-rates" class="tab" hidden>
+    <h2>ราคาดีเซลบางจาก <button class="btn ghost small" id="fuelCheck" type="button">ตรวจราคาน้ำมันตอนนี้</button></h2>
+    <div class="tiles" id="fuelTiles"></div>
+    <div id="fuelAlert"></div>
+
+    <h2>อัตราค่าขนส่ง</h2>
+    <div class="tw">
+      <table id="rateTable"><thead><tr>
+        <th>ประเภทรถ</th><th class="n">ค่าเริ่มต้น</th><th class="n">บาท/กม.</th><th class="n">แนะนำ (ตามน้ำมัน)</th><th class="n">ผู้ช่วย/คน</th><th class="n">กม./ลิตร</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="edit">
+        <div><label class="lbl" for="exLoading">ช่วยยกของ (บาท)</label><input id="exLoading" type="number" min="0"></div>
+        <div><label class="lbl" for="exPod">ส่งคืนเอกสาร POD (บาท)</label><input id="exPod" type="number" min="0"></div>
+        <div><label class="lbl" for="exStop">จุดส่งเพิ่ม/จุด (บาท)</label><input id="exStop" type="number" min="0"></div>
+        <div><label class="lbl" for="fuelName">น้ำมันที่ใช้อ้างอิง</label><input id="fuelName"></div>
+        <div><label class="lbl" for="fuelRef">ราคาดีเซลอ้างอิง (บาท/ลิตร)</label><input id="fuelRef" type="number" step="0.01" min="0"></div>
+        <div><label class="lbl" for="fuelStep">แจ้งเตือนเมื่อเปลี่ยนทุก (บาท)</label><input id="fuelStep" type="number" step="0.25" min="0.25"></div>
+        <button class="btn primary full" id="saveRates" type="button">บันทึกราคา</button>
+      </div>
+      <p class="hint">ราคาที่แนะนำ = บาท/กม. เดิม + (ราคาดีเซลวันนี้ − ราคาอ้างอิง) ÷ กม./ลิตร ของรถแต่ละประเภท ปัดเศษทีละ 0.25 บาท · การจองเก่าเก็บราคาตอนจองไว้ ไม่เปลี่ยนตาม</p>
+    </div>
+
+    <h2>ประวัติราคาน้ำมัน</h2>
+    <div class="tw" id="fuelHist"></div>
+  </section>
 </main>
+<div id="toast"></div>
+
 <script>
-const $ = s => document.querySelector(s);
-let key = sessionStorage.getItem('k') || '', CFG;
-async function load() {
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+let key = '', CFG, ALL = [], filter = 'active';
+try { key = sessionStorage.getItem('k') || ''; } catch {}
+const baht = n => (n || 0).toLocaleString('th-TH') + ' ฿';
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const th = iso => iso ? new Date(iso).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }) : '';
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2500); }
+const api = (u, o = {}) => fetch(u, { ...o, headers: { 'x-admin-key': key, ...(o.headers || {}) } });
+
+// ---------- login ----------
+async function start() {
   CFG = CFG || await fetch('/api/config').then(r => r.json());
-  const r = await fetch('/api/bookings', { headers: { 'x-admin-key': key } });
-  const list = await r.json();
-  if (!Array.isArray(list) || (!list.length && !key)) { $('#list').innerHTML = '<p class="hint">ใส่ ADMIN_KEY</p>'; return; }
-  $('#login').hidden = true;
+  const chk = await api('/api/report?from=2000-01-01&to=2000-01-01');
+  if (!chk.ok) { $('#loginMsg').textContent = key ? 'รหัสไม่ถูกต้อง' : ''; return; }
+  ALL = await api('/api/bookings').then(r => r.json());
+  $('#login').hidden = true; $$('.tab').forEach(t => t.hidden = false);
+  renderJobs(); setPreset('month');
+}
+$('#go').onclick = () => { key = $('#key').value; try { sessionStorage.setItem('k', key); } catch {} start(); };
+$('#key').onkeydown = e => e.key === 'Enter' && $('#go').click();
+
+// ---------- tabs ----------
+$$('.bottom button').forEach(b => b.onclick = () => {
+  $$('.bottom button').forEach(x => x.classList.toggle('on', x === b));
+  $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
+  if (b.dataset.tab === 'report') runReport();
+  if (b.dataset.tab === 'rates') loadRates();
+});
+
+// ---------- jobs ----------
+async function loadJobs() { ALL = await api('/api/bookings').then(r => r.json()); renderJobs(); }
+$('#reload').onclick = loadJobs;
+$$('#jobFilter button').forEach(b => b.onclick = () => { filter = b.dataset.f; $$('#jobFilter button').forEach(x => x.classList.toggle('on', x === b)); renderJobs(); });
+function renderJobs() {
+  const list = ALL.filter(b => filter === 'all' ? true : filter === 'active' ? !['done', 'cancelled'].includes(b.status) : b.status === filter);
   $('#list').innerHTML = list.map(b => `
     <div class="card bk">
       <div class="bk-head"><b>${b.id}</b><span class="pill ${b.status}">${CFG.status[b.status]}</span></div>
-      <p>${CFG.vehicles[b.vehicle].name} · ${b.distanceKm} กม. · <b>${b.quote.total.toLocaleString()} ฿</b></p>
+      <p>${esc(CFG.vehicles[b.vehicle]?.name)} · ${b.distanceKm} กม. · ประเมิน <b>${baht(b.quote.total)}</b>${b.finalPrice != null ? ` · ราคาจริง <b>${baht(b.finalPrice)}</b>` : ''}</p>
       <p>📍 ${esc(b.pickup)}</p>${b.drops.map(d => `<p>🏁 ${esc(d)}</p>`).join('')}
       <p>👤 ${esc(b.contact.name)} ${esc(b.contact.phone)} ${b.lineUserId ? '· LINE ✅' : ''}</p>
       ${b.note ? `<p>📝 ${esc(b.note)}</p>` : ''}
-      <p class="hint">${b.when === 'now' ? 'ด่วน' : new Date(b.when).toLocaleString('th-TH')}</p>
-      <select data-id="${b.id}">${Object.entries(CFG.status).map(([k, v]) => `<option value="${k}" ${k === b.status ? 'selected' : ''}>${v}</option>`).join('')}</select>
-    </div>`).join('') || '<p class="hint">ยังไม่มีการจอง</p>';
+      <p class="hint">${b.when === 'now' ? 'ด่วน' : 'นัดรับ ' + th(b.when)} · จองเมื่อ ${th(b.createdAt)}</p>
+      <details><summary class="hint">ประวัติสถานะ (${(b.history || []).length})</summary>
+        <ul class="tl">${(b.history || []).map(h => `<li>${th(h.at)} — ${CFG.status[h.status]} (${esc(h.by)})</li>`).join('')}</ul></details>
+      <div class="edit">
+        <div><label class="lbl" for="dr-${b.id}">คนขับ</label><input id="dr-${b.id}" value="${esc(b.driver)}" placeholder="ชื่อคนขับ"></div>
+        <div><label class="lbl" for="pl-${b.id}">ทะเบียนรถ</label><input id="pl-${b.id}" value="${esc(b.plate)}" placeholder="เช่น 1กข 1234"></div>
+        <div><label class="lbl" for="fp-${b.id}">ราคาจริง (บาท)</label><input id="fp-${b.id}" type="number" inputmode="numeric" value="${b.finalPrice ?? ''}" placeholder="${b.quote.total}"></div>
+        <div><label class="lbl" for="st-${b.id}">สถานะ</label>
+          <select id="st-${b.id}">${Object.entries(CFG.status).map(([k, v]) => `<option value="${k}" ${k === b.status ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+        <button class="btn primary full" type="button" data-save="${b.id}">บันทึก</button>
+      </div>
+    </div>`).join('') || '<p class="hint">ไม่มีรายการ</p>';
 }
-document.addEventListener('change', async e => {
-  const id = e.target.dataset.id; if (!id) return;
-  await fetch(`/api/bookings/${id}/status`, { method: 'POST', headers: { 'x-admin-key': key }, body: JSON.stringify({ status: e.target.value }) });
-  load();
+document.addEventListener('click', async e => {
+  const id = e.target.dataset?.save; if (!id) return;
+  const status = $('#st-' + id).value;
+  if (status === 'done' && !$('#dr-' + id).value.trim()) { toast('ใส่ชื่อคนขับก่อนปิดงาน เพื่อให้รายงานครบ'); return; }
+  e.target.disabled = true;
+  const r = await api(`/api/bookings/${id}/status`, { method: 'POST', body: JSON.stringify({
+    status, driver: $('#dr-' + id).value, plate: $('#pl-' + id).value, finalPrice: $('#fp-' + id).value }) });
+  toast(r.ok ? 'บันทึกแล้ว' : 'บันทึกไม่สำเร็จ'); loadJobs();
 });
-$('#go').onclick = () => { key = $('#key').value; sessionStorage.setItem('k', key); load(); };
-$('#reload').onclick = load;
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-if (key) load();
-setInterval(() => key && load(), 30000);
+
+// ---------- report ----------
+const ymd = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+function setPreset(p) {
+  const now = new Date(); let f = '', t = ymd(now);
+  if (p === 'today') f = t;
+  if (p === '7') f = ymd(new Date(now - 6 * 864e5));
+  if (p === 'month') f = ymd(new Date(now.getFullYear(), now.getMonth(), 1));
+  if (p === 'lastmonth') { f = ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1)); t = ymd(new Date(now.getFullYear(), now.getMonth(), 0)); }
+  if (p === 'all') t = '';
+  $('#from').value = f; $('#to').value = t;
+  $$('#presets button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  if ($('#tab-report').classList.contains('active')) runReport();
+}
+$$('#presets button').forEach(b => b.onclick = () => setPreset(b.dataset.p));
+$('#run').onclick = () => { $$('#presets button').forEach(b => b.classList.remove('on')); runReport(); };
+const qs = () => `from=${$('#from').value}&to=${$('#to').value}`;
+
+async function runReport() {
+  const R = await api('/api/report?' + qs()).then(r => r.json());
+  const tile = (l, v, c = '') => `<div class="tile"><small>${l}</small><b class="${c}">${v}</b></div>`;
+  $('#tiles').innerHTML = [
+    tile('งานทั้งหมด', R.total), tile('ส่งสำเร็จ', R.done, 'ok'), tile('ยกเลิก', R.byStatus.cancelled, R.byStatus.cancelled ? 'bad' : ''),
+    tile('กำลังดำเนินการ', R.total - R.done - R.byStatus.cancelled), tile('รายได้ (งานที่เสร็จ)', baht(R.revenue)),
+    tile('ราคาเฉลี่ย/เที่ยว', baht(R.avgPrice)), tile('ระยะทางรวม', R.km.toLocaleString('th-TH') + ' กม.'),
+    tile('อัตราสำเร็จ', R.successRate + '%'), tile('เวลาเฉลี่ยจองถึงส่งเสร็จ', R.avgMinutes == null ? '–' : fmtMin(R.avgMinutes)),
+  ].join('');
+  const max = Math.max(1, ...R.byDay.map(d => d.count));
+  $('#bars').innerHTML = R.byDay.length ? R.byDay.map(d => `<div class="bar" style="height:${d.count / max * 100}%" data-t="${d.date}: ${d.count} งาน, เสร็จ ${d.done}"></div>`).join('') : '<p class="hint">ไม่มีข้อมูลในช่วงนี้</p>';
+  $('#axis').innerHTML = R.byDay.length ? `<span>${R.byDay[0].date}</span><span>สูงสุด ${max} งาน/วัน</span><span>${R.byDay.at(-1).date}</span>` : '';
+  const tbl = (rows, cols) => rows.length ? `<table><thead><tr>${cols.map(c => `<th class="${c[2] || ''}">${c[0]}</th>`).join('')}</tr></thead><tbody>${
+    rows.map(r => `<tr>${cols.map(c => `<td class="${c[2] || ''}">${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="hint" style="padding:12px">ไม่มีข้อมูล</p>';
+  const g = [['ชื่อ', r => esc(r.key)], ['เที่ยว', r => r.count, 'n'], ['กม.', r => Math.round(r.km).toLocaleString(), 'n'], ['รายได้', r => baht(r.revenue), 'n']];
+  $('#byVehicle').innerHTML = tbl(R.byVehicle, g);
+  $('#byDriver').innerHTML = tbl(R.byDriver, g);
+  $('#byDay').innerHTML = tbl([...R.byDay].reverse(), [['วันที่', r => r.date], ['จอง', r => r.count, 'n'], ['เสร็จ', r => r.done, 'n'], ['ยกเลิก', r => r.cancelled, 'n'], ['รายได้', r => baht(r.revenue), 'n']]);
+}
+const fmtMin = m => m < 60 ? m + ' นาที' : Math.floor(m / 60) + ' ชม. ' + (m % 60) + ' นาที';
+
+async function download(url, name) {
+  const r = await api(url); if (!r.ok) return toast('ดาวน์โหลดไม่สำเร็จ');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$('#csv').onclick = () => download('/api/report.csv?' + qs(), `omoflow-report-${$('#from').value || 'all'}_${$('#to').value || 'all'}.csv`);
+$('#logdl').onclick = () => download('/api/log.jsonl', 'omoflow-history.jsonl');
+
+// ---------- ราคาและน้ำมัน ----------
+let RATES;
+const n2 = x => x == null ? '–' : Number(x).toFixed(2);
+async function loadRates() {
+  const r = await api('/api/rates').then(r => r.json()); RATES = r;
+  const R = r.rates, F = r.fuel || {}, ref = R.fuel.refPrice, diff = F.lastPrice != null && ref != null ? F.lastPrice - ref : null;
+  const tile = (l, v, c = '') => `<div class="tile"><small>${l}</small><b class="${c}">${v}</b></div>`;
+  $('#fuelTiles').innerHTML = [
+    tile(`${esc(F.fuel || R.fuel.name)} วันนี้`, n2(F.lastPrice) + ' ฿'),
+    tile('พรุ่งนี้', n2(F.lastTomorrow) + ' ฿', F.lastTomorrow > F.lastPrice ? 'bad' : F.lastTomorrow < F.lastPrice ? 'ok' : ''),
+    tile('ราคาอ้างอิง (ตั้งราคา/กม.)', n2(ref) + ' ฿'),
+    tile('ต่างจากอ้างอิง', diff == null ? '–' : (diff >= 0 ? '+' : '') + diff.toFixed(2) + ' ฿', Math.abs(diff) >= R.fuel.step ? 'bad' : ''),
+  ].join('');
+  const needs = diff != null && Math.abs(diff) >= R.fuel.step;
+  $('#fuelAlert').innerHTML = `<p class="hint" style="margin:8px 0">${F.effective ? esc(F.effective) + ' · ' : ''}ตรวจล่าสุด ${F.lastCheckedAt ? th(F.lastCheckedAt) : '–'}${F.lastError ? ' · <span style="color:var(--danger)">ผิดพลาด: ' + esc(F.lastError) + '</span>' : ''}</p>` +
+    (needs ? `<div class="card" style="border-color:var(--danger);margin-bottom:8px"><b>⚠️ ราคาดีเซล${diff > 0 ? 'ขึ้น' : 'ลง'} ${Math.abs(diff).toFixed(2)} บาท จากราคาอ้างอิง ควรปรับราคาต่อ กม.</b>
+      <div class="filters"><button class="btn primary small" id="applySug" type="button">ใช้ราคาที่แนะนำทั้งหมด</button>
+      <button class="btn ghost small" id="keepRates" type="button">คงราคาเดิม และตั้งราคาน้ำมันวันนี้เป็นอ้างอิง</button></div></div>` : '');
+  $('#rateTable tbody').innerHTML = Object.entries(R.vehicles).map(([k, v]) => {
+    const s = r.suggestion?.[k];
+    return `<tr data-k="${k}"><td>${esc(v.name)}</td>
+      <td class="n"><input data-f="base" type="number" min="0" value="${v.base}" style="width:90px"></td>
+      <td class="n"><input data-f="perKm" type="number" min="0" step="0.25" value="${v.perKm}" style="width:80px"></td>
+      <td class="n">${s && s.suggested !== v.perKm ? `<b>${s.suggested}</b> <small class="hint">(${s.delta >= 0 ? '+' : ''}${s.delta})</small>` : '<span class="hint">เท่าเดิม</span>'}</td>
+      <td class="n"><input data-f="helper" type="number" min="0" value="${v.helper}" style="width:80px"></td>
+      <td class="n"><input data-f="kmPerL" type="number" min="0.5" step="0.5" value="${v.kmPerL}" style="width:70px"></td></tr>`;
+  }).join('');
+  $('#exLoading').value = R.extras.loading; $('#exPod').value = R.extras.pod; $('#exStop').value = R.extras.extraStop;
+  $('#fuelName').value = R.fuel.name; $('#fuelRef').value = ref ?? ''; $('#fuelStep').value = R.fuel.step;
+  $('#fuelHist').innerHTML = r.history.length ? `<table><thead><tr><th>ตรวจพบเมื่อ</th><th>น้ำมัน</th><th class="n">วันนี้</th><th class="n">พรุ่งนี้</th><th>หมายเหตุ</th></tr></thead><tbody>${
+    r.history.map(h => `<tr><td>${th(h.checked_at)}</td><td>${esc(h.fuel)}</td><td class="n">${n2(h.price)}</td><td class="n">${n2(h.price_tomorrow)}</td><td>${esc(h.note || '')}</td></tr>`).join('')}</tbody></table>` : '<p class="hint" style="padding:12px">ยังไม่มีข้อมูล กด "ตรวจราคาน้ำมันตอนนี้"</p>';
+  $('#applySug')?.addEventListener('click', () => saveRates({ applySuggestion: true }, 'ใช้ราคาที่แนะนำแล้ว'));
+  $('#keepRates')?.addEventListener('click', () => saveRates({ resetRef: true }, 'ตั้งราคาน้ำมันอ้างอิงใหม่แล้ว'));
+}
+async function saveRates(extra = {}, msg = 'บันทึกราคาแล้ว') {
+  const vehicles = {};
+  $$('#rateTable tbody tr').forEach(tr => { vehicles[tr.dataset.k] = {}; tr.querySelectorAll('input').forEach(i => vehicles[tr.dataset.k][i.dataset.f] = i.value); });
+  const payload = extra.applySuggestion || extra.resetRef ? extra : { vehicles,
+    extras: { loading: $('#exLoading').value, pod: $('#exPod').value, extraStop: $('#exStop').value },
+    fuel: { name: $('#fuelName').value, refPrice: $('#fuelRef').value === '' ? undefined : +$('#fuelRef').value, step: +$('#fuelStep').value } };
+  const r = await api('/api/rates', { method: 'PUT', body: JSON.stringify(payload) });
+  const j = await r.json(); toast(r.ok ? msg : j.error || 'บันทึกไม่สำเร็จ'); loadRates();
+}
+$('#saveRates').onclick = () => saveRates();
+$('#fuelCheck').onclick = async e => {
+  e.target.disabled = true;
+  const r = await api('/api/fuel/check', { method: 'POST' }); const j = await r.json();
+  toast(r.ok ? `${j.fuel} ${j.price.toFixed(2)} บาท${j.alerted ? ' · ส่งแจ้งเตือน LINE แล้ว' : ''}` : j.error);
+  e.target.disabled = false; loadRates();
+};
+
+if (key) start();
+setInterval(() => { if ($('#login').hidden && $('#tab-jobs').classList.contains('active')) loadJobs(); }, 30000);
 </script>
 </body>
 </html>

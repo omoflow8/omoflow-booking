@@ -1,3 +1,4 @@
+[hidden]{display:none!important}
 :root{
   --bg:#f4f6f5;--card:#fff;--ink:#14201e;--muted:#5d6b68;--line:#dfe5e3;
   --brand:#0f766e;--brand-ink:#fff;--accent:#f59e0b;--line-green:#06c755;--danger:#dc2626;
@@ -61,3 +62,10 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--brand);border-co
   .bottom button{flex:none;padding:6px 14px;color:var(--brand-ink);opacity:.75;font-size:16px;flex-direction:row;gap:6px}
   .bottom button span{font-size:15px}.bottom button.on{color:var(--brand-ink);opacity:1;text-decoration:underline}
   .top{padding-right:380px} main{padding-bottom:40px} #toast{bottom:30px} }
+
+.ac{position:relative;flex:1;min-width:0}
+.sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:50;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px #0002;overflow:hidden}
+.sug button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+.sug button:last-child{border-bottom:0}
+.sug button.on,.sug button:hover{background:color-mix(in srgb,var(--brand) 12%,transparent)}
+#routeInfo:empty{display:none}
